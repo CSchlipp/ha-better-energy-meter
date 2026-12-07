@@ -1,0 +1,276 @@
+"""Config and options flow for Better Energy Meter."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
+import voluptuous as vol
+
+from .const import (
+    CONF_ENTITY_ID,
+    CONF_FACTOR,
+    CONF_PRICE,
+    CONF_PRICES,
+    CONF_SINCE,
+    CONF_SOURCES,
+    CONF_STATISTIC_ID,
+    DOMAIN,
+)
+from .timeline import floor_hour
+
+CONF_NAME = "name"
+CONF_PRICE_ENTITY = "price_entity"
+CONF_ITEMS = "items"
+
+
+def _since_to_storage(value: str | None) -> str | None:
+    """Convert a DateTimeSelector value (local, naive) to a UTC ISO string."""
+    if not value:
+        return None
+    parsed = dt_util.parse_datetime(value)
+    if parsed is None:
+        raise vol.Invalid("invalid_since")
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt_util.get_default_time_zone())
+    return floor_hour(parsed).isoformat()
+
+
+def _since_label(value: str | None) -> str:
+    if value is None:
+        return "start"
+    return dt_util.as_local(dt_util.parse_datetime(value)).strftime("%Y-%m-%d %H:%M")
+
+
+def _sort(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(
+        items,
+        key=lambda item: (item.get(CONF_SINCE) is not None, item.get(CONF_SINCE) or ""),
+    )
+
+
+def _price_fields(defaults: dict[str, Any] | None = None) -> dict[Any, Any]:
+    defaults = defaults or {}
+    return {
+        vol.Optional(CONF_PRICE): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX)
+        ),
+        vol.Optional(CONF_PRICE_ENTITY): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="sensor")
+        ),
+        vol.Optional(CONF_FACTOR, default=defaults.get(CONF_FACTOR, 1.0)): selector.NumberSelector(
+            selector.NumberSelectorConfig(step="any", mode=selector.NumberSelectorMode.BOX)
+        ),
+    }
+
+
+def _price_item(user_input: dict[str, Any], since: str | None) -> dict[str, Any] | None:
+    """Build a price period, or None if not exactly one of price/entity is set."""
+    has_price = user_input.get(CONF_PRICE) is not None
+    has_entity = bool(user_input.get(CONF_PRICE_ENTITY))
+    if has_price == has_entity:
+        return None
+    if has_price:
+        return {CONF_SINCE: since, CONF_PRICE: float(user_input[CONF_PRICE])}
+    return {
+        CONF_SINCE: since,
+        CONF_ENTITY_ID: user_input[CONF_PRICE_ENTITY],
+        CONF_FACTOR: float(user_input.get(CONF_FACTOR, 1.0)),
+    }
+
+
+class BetterEnergyMeterConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Create a chain with its first source and first price."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Handle the first step."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                since = _since_to_storage(user_input.get(CONF_SINCE))
+            except vol.Invalid:
+                errors[CONF_SINCE] = "invalid_since"
+                since = None
+            price = _price_item(user_input, None)
+            if price is None:
+                errors["base"] = "price_choice"
+            if not errors:
+                return self.async_create_entry(
+                    title=user_input[CONF_NAME],
+                    data={},
+                    options={
+                        CONF_SOURCES: [
+                            {
+                                CONF_SINCE: since,
+                                CONF_STATISTIC_ID: user_input[CONF_STATISTIC_ID],
+                            }
+                        ],
+                        CONF_PRICES: [price],
+                    },
+                )
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default="Grid import"): str,
+                vol.Required(CONF_STATISTIC_ID): selector.StatisticSelector(),
+                vol.Optional(CONF_SINCE): selector.DateTimeSelector(),
+                **_price_fields(),
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow."""
+        return BetterEnergyMeterOptionsFlow()
+
+
+class BetterEnergyMeterOptionsFlow(OptionsFlow):
+    """Add or remove sources and price periods."""
+
+    def _current(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        options = self.config_entry.options
+        return list(options.get(CONF_SOURCES, [])), list(options.get(CONF_PRICES, []))
+
+    def _save(
+        self, sources: list[dict[str, Any]], prices: list[dict[str, Any]]
+    ) -> ConfigFlowResult:
+        return self.async_create_entry(
+            data={CONF_SOURCES: _sort(sources), CONF_PRICES: _sort(prices)}
+        )
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the menu."""
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["add_source", "remove_source", "add_price", "remove_price"],
+        )
+
+    async def async_step_add_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a meter source from a point in time."""
+        errors: dict[str, str] = {}
+        sources, prices = self._current()
+        if user_input is not None:
+            try:
+                since = _since_to_storage(user_input[CONF_SINCE])
+            except vol.Invalid:
+                errors[CONF_SINCE] = "invalid_since"
+            else:
+                if any(item.get(CONF_SINCE) == since for item in sources):
+                    errors[CONF_SINCE] = "since_exists"
+                else:
+                    sources.append(
+                        {
+                            CONF_SINCE: since,
+                            CONF_STATISTIC_ID: user_input[CONF_STATISTIC_ID],
+                        }
+                    )
+                    return self._save(sources, prices)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_SINCE): selector.DateTimeSelector(),
+                vol.Required(CONF_STATISTIC_ID): selector.StatisticSelector(),
+            }
+        )
+        return self.async_show_form(step_id="add_source", data_schema=schema, errors=errors)
+
+    async def async_step_remove_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove meter sources."""
+        errors: dict[str, str] = {}
+        sources, prices = self._current()
+        if user_input is not None:
+            remove = {int(index) for index in user_input.get(CONF_ITEMS, [])}
+            kept = [item for index, item in enumerate(sources) if index not in remove]
+            if not kept:
+                errors["base"] = "keep_one_source"
+            else:
+                return self._save(kept, prices)
+        options = [
+            selector.SelectOptionDict(
+                value=str(index),
+                label=f"{_since_label(item.get(CONF_SINCE))} → {item[CONF_STATISTIC_ID]}",
+            )
+            for index, item in enumerate(sources)
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ITEMS): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=options, multiple=True)
+                )
+            }
+        )
+        return self.async_show_form(step_id="remove_source", data_schema=schema, errors=errors)
+
+    async def async_step_add_price(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a price period from a point in time."""
+        errors: dict[str, str] = {}
+        sources, prices = self._current()
+        if user_input is not None:
+            try:
+                since = _since_to_storage(user_input[CONF_SINCE])
+            except vol.Invalid:
+                errors[CONF_SINCE] = "invalid_since"
+            else:
+                item = _price_item(user_input, since)
+                if item is None:
+                    errors["base"] = "price_choice"
+                elif any(existing.get(CONF_SINCE) == since for existing in prices):
+                    errors[CONF_SINCE] = "since_exists"
+                else:
+                    prices.append(item)
+                    return self._save(sources, prices)
+        schema = vol.Schema(
+            {vol.Required(CONF_SINCE): selector.DateTimeSelector(), **_price_fields()}
+        )
+        return self.async_show_form(step_id="add_price", data_schema=schema, errors=errors)
+
+    async def async_step_remove_price(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove price periods."""
+        errors: dict[str, str] = {}
+        sources, prices = self._current()
+        if user_input is not None:
+            remove = {int(index) for index in user_input.get(CONF_ITEMS, [])}
+            kept = [item for index, item in enumerate(prices) if index not in remove]
+            if not kept:
+                errors["base"] = "keep_one_price"
+            else:
+                return self._save(sources, kept)
+
+        def label(item: dict[str, Any]) -> str:
+            if item.get(CONF_PRICE) is not None:
+                what = f"{item[CONF_PRICE]}"
+            else:
+                factor = item.get(CONF_FACTOR, 1.0)
+                what = item[CONF_ENTITY_ID] + (f" × {factor}" if factor != 1.0 else "")
+            return f"{_since_label(item.get(CONF_SINCE))} → {what}"
+
+        options = [
+            selector.SelectOptionDict(value=str(index), label=label(item))
+            for index, item in enumerate(prices)
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ITEMS): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=options, multiple=True)
+                )
+            }
+        )
+        return self.async_show_form(step_id="remove_price", data_schema=schema, errors=errors)

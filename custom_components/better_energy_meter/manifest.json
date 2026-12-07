@@ -1,0 +1,17 @@
+{
+  "domain": "better_energy_meter",
+  "name": "Better Energy Meter",
+  "codeowners": [
+    "@CSchlipp"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
+  "documentation": "https://github.com/CSchlipp/ha-better-energy-meter",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/CSchlipp/ha-better-energy-meter/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

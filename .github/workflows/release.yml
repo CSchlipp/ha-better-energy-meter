@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and upload better_energy_meter.zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set manifest version from tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          python3 - "$version" <<'PY'
+          import json, sys
+          path = "custom_components/better_energy_meter/manifest.json"
+          manifest = json.load(open(path))
+          manifest["version"] = sys.argv[1]
+          with open(path, "w") as file:
+              json.dump(manifest, file, indent=2)
+              file.write("\n")
+          PY
+      - name: Build zip
+        run: |
+          cd custom_components/better_energy_meter
+          zip -r "${GITHUB_WORKSPACE}/better_energy_meter.zip" . -x '__pycache__/*'
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" better_energy_meter.zip --clobber

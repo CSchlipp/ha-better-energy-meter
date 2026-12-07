@@ -1,0 +1,111 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Neuer Energiezähler",
+        "description": "Erste Zählerquelle und erster Preis. Weitere Quellen und Preisperioden fügst du später unter Konfigurieren hinzu.",
+        "data": {
+          "name": "Name",
+          "statistic_id": "Zähler-Statistik",
+          "since": "Quelle gültig ab (leer = ab erster Statistik)",
+          "price": "Festpreis pro kWh",
+          "price_entity": "Preissensor",
+          "factor": "Faktor für Preissensor"
+        },
+        "data_description": {
+          "statistic_id": "Statistik eines Zählersensors (state_class total oder total_increasing). Auch Statistiken gelöschter Sensoren sind wählbar.",
+          "price": "Entweder Festpreis oder Preissensor angeben.",
+          "factor": "Multiplikator für den Preissensor, z. B. 0.01, wenn der Sensor ct/kWh liefert."
+        }
+      }
+    },
+    "error": {
+      "price_choice": "Entweder Festpreis oder Preissensor angeben, nicht beides.",
+      "invalid_since": "Ungültiges Datum."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energiezähler",
+        "menu_options": {
+          "add_source": "Zählerquelle hinzufügen",
+          "remove_source": "Zählerquellen entfernen",
+          "add_price": "Preisperiode hinzufügen",
+          "remove_price": "Preisperioden entfernen"
+        }
+      },
+      "add_source": {
+        "title": "Zählerquelle hinzufügen",
+        "description": "Ab diesem Zeitpunkt kommt der Verbrauch aus der gewählten Statistik. Der Wechsel gilt ab Beginn der gewählten Stunde (Minuten werden ignoriert). Der neue Sensor sollte zu diesem Zeitpunkt schon Werte liefern.",
+        "data": {
+          "since": "Gültig ab",
+          "statistic_id": "Zähler-Statistik"
+        }
+      },
+      "remove_source": {
+        "title": "Zählerquellen entfernen",
+        "data": {
+          "items": "Zu entfernende Quellen"
+        }
+      },
+      "add_price": {
+        "title": "Preisperiode hinzufügen",
+        "description": "Ab diesem Zeitpunkt gilt dieser Preis. Änderungen in der Vergangenheit berechnen die Kostenhistorie neu.",
+        "data": {
+          "since": "Gültig ab",
+          "price": "Festpreis pro kWh",
+          "price_entity": "Preissensor",
+          "factor": "Faktor für Preissensor"
+        },
+        "data_description": {
+          "price_entity": "Für vergangene Stunden wird der Stundenmittelwert aus der Statistik des Sensors genutzt. Der Sensor braucht daher eine state_class.",
+          "factor": "Multiplikator für den Preissensor, z. B. 0.01, wenn der Sensor ct/kWh liefert."
+        }
+      },
+      "remove_price": {
+        "title": "Preisperioden entfernen",
+        "data": {
+          "items": "Zu entfernende Preisperioden"
+        }
+      }
+    },
+    "error": {
+      "price_choice": "Entweder Festpreis oder Preissensor angeben, nicht beides.",
+      "invalid_since": "Ungültiges Datum.",
+      "since_exists": "Es gibt schon einen Eintrag mit diesem Startzeitpunkt.",
+      "keep_one_source": "Mindestens eine Zählerquelle muss bleiben.",
+      "keep_one_price": "Mindestens eine Preisperiode muss bleiben."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_total": {
+        "name": "Energie gesamt"
+      },
+      "cost_total": {
+        "name": "Kosten gesamt"
+      },
+      "price": {
+        "name": "Preis"
+      }
+    },
+    "button": {
+      "recalculate": {
+        "name": "Neu berechnen"
+      }
+    }
+  },
+  "services": {
+    "recalculate": {
+      "name": "Neu berechnen",
+      "description": "Berechnet die Energie- und Kostenstatistiken von Energiezählern komplett neu. Eingabestatistiken werden nur gelesen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Energiezähler",
+          "description": "Neu zu berechnender Energiezähler. Leer = alle Energiezähler."
+        }
+      }
+    }
+  }
+}

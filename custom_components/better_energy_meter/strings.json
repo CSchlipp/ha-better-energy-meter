@@ -1,0 +1,111 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "New energy meter",
+        "description": "First meter source and first price. More sources and price periods can be added later under Configure.",
+        "data": {
+          "name": "Name",
+          "statistic_id": "Meter statistic",
+          "since": "Source valid from (empty = from first statistic)",
+          "price": "Fixed price per kWh",
+          "price_entity": "Price sensor",
+          "factor": "Factor for price sensor"
+        },
+        "data_description": {
+          "statistic_id": "Statistic of a meter sensor (state_class total or total_increasing). Statistics of deleted sensors can be selected too.",
+          "price": "Set either a fixed price or a price sensor.",
+          "factor": "Multiplier for the price sensor, e.g. 0.01 if the sensor reports ct/kWh."
+        }
+      }
+    },
+    "error": {
+      "price_choice": "Set either a fixed price or a price sensor, not both.",
+      "invalid_since": "Invalid date and time."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energy meter",
+        "menu_options": {
+          "add_source": "Add meter source",
+          "remove_source": "Remove meter sources",
+          "add_price": "Add price period",
+          "remove_price": "Remove price periods"
+        }
+      },
+      "add_source": {
+        "title": "Add meter source",
+        "description": "From this point on, energy is taken from the selected statistic. The switch takes effect at the start of the selected hour (minutes are ignored). The new sensor should already report at that time.",
+        "data": {
+          "since": "Valid from",
+          "statistic_id": "Meter statistic"
+        }
+      },
+      "remove_source": {
+        "title": "Remove meter sources",
+        "data": {
+          "items": "Sources to remove"
+        }
+      },
+      "add_price": {
+        "title": "Add price period",
+        "description": "From this point on, this price applies. Changes in the past rebuild the cost history.",
+        "data": {
+          "since": "Valid from",
+          "price": "Fixed price per kWh",
+          "price_entity": "Price sensor",
+          "factor": "Factor for price sensor"
+        },
+        "data_description": {
+          "price_entity": "For past hours the hourly mean of the sensor's statistics is used, so the sensor needs a state_class.",
+          "factor": "Multiplier for the price sensor, e.g. 0.01 if the sensor reports ct/kWh."
+        }
+      },
+      "remove_price": {
+        "title": "Remove price periods",
+        "data": {
+          "items": "Price periods to remove"
+        }
+      }
+    },
+    "error": {
+      "price_choice": "Set either a fixed price or a price sensor, not both.",
+      "invalid_since": "Invalid date and time.",
+      "since_exists": "An entry with this start time already exists.",
+      "keep_one_source": "At least one meter source must remain.",
+      "keep_one_price": "At least one price period must remain."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_total": {
+        "name": "Energy total"
+      },
+      "cost_total": {
+        "name": "Cost total"
+      },
+      "price": {
+        "name": "Price"
+      }
+    },
+    "button": {
+      "recalculate": {
+        "name": "Recalculate"
+      }
+    }
+  },
+  "services": {
+    "recalculate": {
+      "name": "Recalculate",
+      "description": "Rebuilds the energy and cost statistics of energy meters from scratch. Input statistics are only read.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Energy meter",
+          "description": "Energy meter to rebuild. Empty = all energy meters."
+        }
+      }
+    }
+  }
+}

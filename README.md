@@ -1,0 +1,123 @@
+# Better Energy Meter
+
+[![CI](https://github.com/CSchlipp/ha-better-energy-meter/actions/workflows/ci.yml/badge.svg)](https://github.com/CSchlipp/ha-better-energy-meter/actions/workflows/ci.yml)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+
+One continuous energy and cost series for the Home Assistant Energy dashboard,
+built from meter sensors and prices that change over time.
+
+- The sensor that reads a meter can change any number of times (new reader,
+  new meter, new integration). Old sensors can already be deleted, as long as
+  their statistics are still in the database.
+- The price can change independently: fixed value or price sensor, each from a
+  point in time. Price changes in the past rebuild the cost history.
+- Input statistics are **never modified**. The integration only reads them and
+  writes its own external statistics (`better_energy_meter:<id>_energy`, `better_energy_meter:<id>_cost`).
+
+## How it works
+
+The configuration is a timeline:
+
+| Sources (meter statistics)           | Prices                               |
+|--------------------------------------|--------------------------------------|
+| from start → `sensor.meter_old`      | from start → fixed 0.30              |
+| 2026-12-04 00:00 → `sensor.ir_reader`| 2026-12-05 00:00 → `sensor.price` × 0.01 |
+| 2026-12-06 00:00 → `sensor.meter_new`| 2026-12-06 12:00 → fixed 0.25        |
+
+For every hour, the energy is the hourly change of the source that is active
+at the start of that hour (from its long-term statistics). Only changes within
+the hour are used, never absolute meter readings, so no offsets or start values
+are needed and parallel sensors are never double counted. Units are converted
+to kWh (for example Wh sources).
+
+Cost per hour = energy of the hour × price of the hour:
+
+- fixed price: the value
+- price sensor: hourly mean of its statistics × factor; if missing, the mean of
+  its 5-minute statistics, then the last known value of the same period, then
+  the first later value, then the current state
+
+The running hour is written from 5-minute statistics and updated every 5
+minutes (1 minute after Home Assistant compiles them). The last 2 hours are
+recalculated on every update. Any change of the timeline triggers a full
+rebuild.
+
+## Installation
+
+1. HACS → ⋮ → *Custom repositories* → add
+   `https://github.com/CSchlipp/ha-better-energy-meter`, type *Integration*.
+2. Install *Better Energy Meter* and restart Home Assistant.
+3. *Settings → Devices & services → Add integration → Better Energy Meter*.
+
+Manual installation: copy `custom_components/better_energy_meter` into your
+`config/custom_components` folder and restart Home Assistant.
+
+## Setup
+
+1. Add the integration: name, first meter statistic, first price.
+2. *Configure* the entry to add or remove meter sources and price periods.
+   A switch takes effect at the start of the selected hour. The new sensor
+   should already report values at that time.
+3. Energy dashboard → Electricity grid → grid consumption:
+   - consumption: statistic **`<name> energy`** (`better_energy_meter:…_energy`)
+   - cost: *use an entity tracking the total costs* → **`<name> cost`**
+     (`better_energy_meter:…_cost`)
+4. Remove the old sensors from the Energy dashboard to avoid double counting.
+
+## Entities
+
+| Entity | Purpose |
+|---|---|
+| `sensor.<name>_energy_total` | Live total (last calculated total + growth of the active source). No `state_class`, for display and automations only. |
+| `sensor.<name>_cost_total` | Total cost as of the last calculation. Attribute `hours_without_price`. |
+| `sensor.<name>_price` | Price that applies right now. |
+| `button.<name>_recalculate` | Full rebuild. |
+
+Action `better_energy_meter.recalculate` (optional `config_entry_id`) does the same.
+
+## Requirements and limits
+
+- Source sensors need long-term statistics (`state_class: total` or
+  `total_increasing`). Price sensors need `state_class: measurement` for past
+  hours.
+- Resolution is one hour. A switch in the middle of an hour belongs to the new
+  source from the start of that hour.
+- With 15-minute dynamic prices, the hourly mean price is used, not a
+  consumption-weighted price.
+- Deleting the integration entry deletes its own statistics (and only those).
+- Minimum Home Assistant version: 2026.2.
+
+## Development
+
+```shell
+uv venv --python 3.14 && source .venv/bin/activate
+uv pip install -r requirements_test.txt -r requirements_lint.txt
+ruff check . && ruff format --check .
+pytest --cov
+```
+
+The tests run against the real Home Assistant recorder (SQLite). They seed
+statistics for old and new meter sensors and price sensors, check energy and
+cost totals, incremental updates, rebuilds after timeline changes, the options
+flow, and that **all input statistics stay unchanged** (snapshot of every row
+before and after).
+
+### CI
+
+Every push and pull request runs (`.github/workflows/ci.yml`):
+
+| Job | What |
+|---|---|
+| Lint | `ruff check`, `ruff format --check` |
+| Tests | pytest with coverage (minimum 85 %) on Home Assistant 2026.12.1 (`pytest-homeassistant`), 2026.2.3 (minimum, `pytest-homeassistant-custom-component`) and the latest release |
+| Hassfest | Home Assistant integration validation |
+| HACS | HACS repository validation |
+
+CI also runs weekly, so a new Home Assistant release that breaks the
+integration shows up in the *latest* test job.
+
+### Release
+
+Create a GitHub release with a tag like `v0.2.0`. The release workflow writes
+the version into `manifest.json`, builds `better_energy_meter.zip` and attaches
+it to the release. HACS installs this zip.

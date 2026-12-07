@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly run against the newest Home Assistant release.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Install ruff
+        run: uv tool install "$(grep -v '^#' requirements_lint.txt)"
+      - name: ruff check
+        run: ruff check --output-format=github .
+      - name: ruff format
+        run: ruff format --check --diff .
+
+  tests:
+    name: Tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: HA 2026.12.1
+            python: "3.14"
+            install: -r requirements_test.txt
+          - name: HA 2026.2.3 (minimum)
+            python: "3.13"
+            install: pytest-homeassistant-custom-component==0.13.316 pytest-cov
+          - name: HA latest
+            python: "3.14"
+            install: pytest-homeassistant pytest-cov
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          activate-environment: true
+      - name: Install test dependencies
+        run: uv pip install ${{ matrix.install }}
+      - name: Show versions
+        run: python -c "import sys, homeassistant.const as c; print('Python', sys.version.split()[0], '| Home Assistant', c.__version__)"
+      - name: Run tests
+        run: pytest --cov --cov-report=term-missing --cov-fail-under=85
+
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hacs/action@main
+        with:
+          category: integration
