@@ -17,7 +17,11 @@ import logging
 from typing import Any
 
 from homeassistant.components.recorder import get_instance
-from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
+from homeassistant.components.recorder.models import (
+    StatisticData,
+    StatisticMeanType,
+    StatisticMetaData,
+)
 from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     get_last_statistics,
@@ -72,11 +76,6 @@ from .timeline import (
     sources_from_config,
 )
 
-try:  # Home Assistant 2025.4+
-    from homeassistant.components.recorder.models import StatisticMeanType
-except ImportError:  # pragma: no cover
-    StatisticMeanType = None  # type: ignore[assignment,misc]
-
 _LOGGER = logging.getLogger(__name__)
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -120,6 +119,7 @@ class BetterEnergyMeter:
         self.last_calculated: datetime | None = None
         self.hours_without_price = 0
         self.hours_from_history = 0
+        self.negative_hours: set[datetime] = set()
         self._last_price: float | None = None
         self._ref: _SourceRef | None = None
 
@@ -242,10 +242,7 @@ class BetterEnergyMeter:
             "unit_of_measurement": self.currency,
         }
         for meta in (energy, cost):
-            if StatisticMeanType is not None:
-                meta["mean_type"] = StatisticMeanType.NONE
-            else:  # pragma: no cover
-                meta["has_mean"] = False
+            meta["mean_type"] = StatisticMeanType.NONE
         return energy, cost  # type: ignore[return-value]
 
     # ------------------------------------------------------------ calculation
@@ -359,6 +356,21 @@ class BetterEnergyMeter:
                 )
         else:
             self.hours_without_price = max(self.hours_without_price, result.hours_without_price)
+        new_negative = set(result.negative_hours) - self.negative_hours
+        if full:
+            self.negative_hours = set(result.negative_hours)
+        else:
+            self.negative_hours |= new_negative
+        if new_negative:
+            _LOGGER.warning(
+                "Better Energy Meter '%s': negative consumption in %s hour(s), first at %s. "
+                "A source with state_class 'total' without 'last_reset' counts a meter "
+                "reset as negative consumption. Correct the source statistic under "
+                "Developer tools > Statistics, then press Recalculate",
+                self.entry.title,
+                len(new_negative),
+                min(new_negative).isoformat(),
+            )
         if result.hours_without_price:
             _LOGGER.warning(
                 "Better Energy Meter '%s': %s hour(s) with consumption but without a price "

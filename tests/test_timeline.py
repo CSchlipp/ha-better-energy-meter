@@ -126,3 +126,12 @@ def test_resolve_prices_kept_before_carry_forward() -> None:
     hours = hour_range(T0, T0 + 3 * H)
     result = resolve_prices(hours, prices, data, kept)
     assert [result[h] for h in hours] == [0.3, 0.5, 0.7, 0.7]
+
+
+def test_calculate_reports_negative_hours() -> None:
+    """Hours with negative energy (for example a reset of a 'total' sensor) are reported."""
+    sources = [Source(None, "a")]
+    energy = {"a": HourValues(hourly={T0: 1.0, T0 + H: -18000.0, T0 + 2 * H: 0.5})}
+    hours = hour_range(T0, T0 + 2 * H)
+    result = calculate(hours, sources, energy, dict.fromkeys(hours, 0.3), 0.0, 0.0, False)
+    assert result.negative_hours == [T0 + H]

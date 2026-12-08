@@ -51,6 +51,7 @@ class EnergyTotalSensor(BetterEnergyMeterEntity, SensorEntity):
             "active_source": self.chain.active_source,
             "statistic_id": self.chain.energy_statistic_id,
             "hours_from_history": self.chain.hours_from_history,
+            "negative_hours": len(self.chain.negative_hours),
             "keep_history": self.chain.keep_history,
             "last_calculated": self.chain.last_calculated,
         }

@@ -18,17 +18,8 @@ from homeassistant.components.recorder.util import session_scope
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 import pytest
-
-try:  # Home Assistant 2026.12+: official harness
-    from pytest_homeassistant.common import MockConfigEntry
-    from pytest_homeassistant.components.recorder.common import (
-        async_wait_recording_done,
-    )
-except ImportError:  # older Home Assistant: pytest-homeassistant-custom-component
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-    from pytest_homeassistant_custom_component.components.recorder.common import (
-        async_wait_recording_done,
-    )
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
 from custom_components.better_energy_meter.const import DOMAIN
 
@@ -321,6 +312,7 @@ async def test_live_energy_follows_active_source(
 
 async def test_config_flow_creates_entry(recorder_mock: Recorder, hass: HomeAssistant) -> None:
     """The user step stores first source and first price."""
+    await _seed_sources(hass)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
@@ -552,3 +544,33 @@ async def test_keep_history_setting_off_applies_to_rebuild(
     await async_wait_recording_done(hass)
     energy, _ = await _own(hass, entry)
     assert energy[-1]["sum"] == pytest.approx(EXPECTED_ENERGY - 72)
+
+
+async def test_negative_hour_is_reported(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A reset of a 'total' sensor without last_reset gives a warning and an attribute."""
+    freezer.move_to(NOW)
+    hass.config.currency = "EUR"
+    start = datetime(2026, 12, 7, 0, tzinfo=UTC)
+    # Sum goes 1, 2, then drops to -100 (meter reset counted as negative), then -99.
+    sums = [1.0, 2.0, -100.0, -99.0]
+    await _import(
+        hass,
+        _meta("sensor.total_meter", "kWh", True),
+        [{"start": start + i * H, "state": s, "sum": s} for i, s in enumerate(sums)],
+    )
+    await async_wait_recording_done(hass)
+    await _setup(
+        hass,
+        {
+            "sources": [{"since": None, "statistic_id": "sensor.total_meter"}],
+            "prices": [{"since": None, "price": 0.3}],
+        },
+    )
+    assert "negative consumption in 1 hour(s)" in caplog.text
+    state = hass.states.get("sensor.grid_import_energy_total")
+    assert state.attributes["negative_hours"] == 1

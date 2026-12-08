@@ -13,17 +13,26 @@
           "factor": "Factor for price sensor"
         },
         "data_description": {
-          "statistic_id": "Statistic of a meter sensor (state_class total or total_increasing). Statistics of deleted sensors can be selected too.",
+          "statistic_id": "Statistic of a meter sensor with an energy unit and a total (state_class total_increasing, or total with last_reset). Statistics of deleted sensors can be selected too.",
           "price": "Set either a fixed price or a price sensor.",
-          "factor": "Multiplier for the price sensor, e.g. 0.01 if the sensor reports ct/kWh.",
-          "since": "Empty = from the first statistic."
+          "factor": "Empty = from the unit of the price sensor (for example 0.01 for ct/kWh). Only set it for other units.",
+          "since": "Empty = from the first statistic.",
+          "price_entity": "Only sensors with a price per energy in {currency} are listed (for example {currency}/kWh, ct/kWh). The sensor needs statistics (state_class: measurement)."
         }
       }
     },
     "error": {
       "price_choice": "Set exactly one: a fixed price or a price sensor.",
       "invalid_since": "Invalid date and time.",
-      "statistic_required": "Select a meter statistic."
+      "statistic_required": "Select a meter statistic.",
+      "name_required": "Enter a name.",
+      "statistic_own": "This is a statistic of Better Energy Meter itself. Select the statistic of a meter sensor.",
+      "statistic_unknown": "This statistic does not exist (anymore).",
+      "statistic_no_sum": "This statistic has no total. A meter sensor needs state_class total_increasing, or total with last_reset.",
+      "statistic_not_energy": "This statistic is not an energy (for example Wh, kWh, MWh).",
+      "price_unit": "The unit of this price sensor is not a price per energy in {currency} (for example {currency}/kWh or ct/kWh). Enter a factor that converts its value to {currency}/kWh.",
+      "price_no_statistics": "This price sensor has no statistics (state_class: measurement). Without them, the cost of past hours is not correct.",
+      "factor_invalid": "The factor must be greater than 0."
     }
   },
   "options": {
@@ -44,6 +53,9 @@
         "data": {
           "since": "Valid from",
           "statistic_id": "Meter statistic"
+        },
+        "data_description": {
+          "statistic_id": "Statistic of a meter sensor with an energy unit and a total (state_class total_increasing, or total with last_reset). Statistics of deleted sensors can be selected too."
         }
       },
       "remove_source": {
@@ -62,8 +74,9 @@
           "factor": "Factor for price sensor"
         },
         "data_description": {
-          "price_entity": "For past hours the hourly mean of the sensor's statistics is used, so the sensor needs a state_class.",
-          "factor": "Multiplier for the price sensor, e.g. 0.01 if the sensor reports ct/kWh."
+          "price_entity": "Only sensors with a price per energy in {currency} are listed (for example {currency}/kWh, ct/kWh). The sensor needs statistics (state_class: measurement).",
+          "factor": "Empty = from the unit of the price sensor (for example 0.01 for ct/kWh). Only set it for other units.",
+          "price": "Set either a fixed price or a price sensor."
         }
       },
       "remove_price": {
@@ -88,7 +101,15 @@
       "since_exists": "An entry with this start time already exists.",
       "keep_one_source": "At least one meter source must remain.",
       "keep_one_price": "At least one price period must remain.",
-      "statistic_required": "Select a meter statistic."
+      "statistic_required": "Select a meter statistic.",
+      "name_required": "Enter a name.",
+      "statistic_own": "This is a statistic of Better Energy Meter itself. Select the statistic of a meter sensor.",
+      "statistic_unknown": "This statistic does not exist (anymore).",
+      "statistic_no_sum": "This statistic has no total. A meter sensor needs state_class total_increasing, or total with last_reset.",
+      "statistic_not_energy": "This statistic is not an energy (for example Wh, kWh, MWh).",
+      "price_unit": "The unit of this price sensor is not a price per energy in {currency} (for example {currency}/kWh or ct/kWh). Enter a factor that converts its value to {currency}/kWh.",
+      "price_no_statistics": "This price sensor has no statistics (state_class: measurement). Without them, the cost of past hours is not correct.",
+      "factor_invalid": "The factor must be greater than 0."
     }
   },
   "entity": {

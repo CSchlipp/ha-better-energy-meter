@@ -1,8 +1,4 @@
-"""Fixtures for Better Energy Meter tests.
-
-Works with the official `pytest-homeassistant` (HA 2026.12+) and with
-`pytest-homeassistant-custom-component` (older HA versions).
-"""
+"""Fixtures for Better Energy Meter tests (official `pytest-homeassistant`)."""
 
 import pytest
 

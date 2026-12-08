@@ -172,6 +172,7 @@ class Result:
     rows: list[Row]
     hours_without_price: int
     hours_from_history: int = 0
+    negative_hours: list[datetime] = field(default_factory=list)
 
 
 def resolve_prices(
@@ -258,6 +259,7 @@ def calculate(
     cost_sum = base_cost
     without_price = 0
     from_history = 0
+    negative: list[datetime] = []
     started = not skip_leading_empty
     for hour in hours:
         index = active_index(sources, hour)
@@ -273,6 +275,8 @@ def calculate(
                 continue
             started = True
         energy = energy or 0.0
+        if energy < -1e-6:
+            negative.append(hour)
         price = hour_prices.get(hour)
         energy_sum += energy
         if price is None:
@@ -289,4 +293,9 @@ def calculate(
                 cost_sum=cost_sum,
             )
         )
-    return Result(rows=rows, hours_without_price=without_price, hours_from_history=from_history)
+    return Result(
+        rows=rows,
+        hours_without_price=without_price,
+        hours_from_history=from_history,
+        negative_hours=negative,
+    )

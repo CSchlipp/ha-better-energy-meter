@@ -10,7 +10,8 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -28,6 +29,8 @@ from .const import (
     DOMAIN,
 )
 from .timeline import floor_hour
+from .units import price_units
+from .validation import async_check_price_entity, async_check_statistic
 
 CONF_NAME = "name"
 CONF_PRICE_ENTITY = "price_entity"
@@ -59,34 +62,58 @@ def _sort(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
-def _price_fields(defaults: dict[str, Any] | None = None) -> dict[Any, Any]:
-    defaults = defaults or {}
+def _price_fields(hass: HomeAssistant) -> dict[Any, Any]:
+    currency = hass.config.currency
+    own_entities = [
+        entry.entity_id
+        for entry in er.async_get(hass).entities.values()
+        if entry.platform == DOMAIN
+    ]
     return {
         vol.Optional(CONF_PRICE): selector.NumberSelector(
-            selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX)
+            selector.NumberSelectorConfig(
+                min=0,
+                step="any",
+                mode=selector.NumberSelectorMode.BOX,
+                unit_of_measurement=f"{currency}/kWh",
+            )
         ),
+        # The list shows only sensors whose unit is a price per energy in the
+        # currency of Home Assistant. The flow checks the sensor again.
         vol.Optional(CONF_PRICE_ENTITY): selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="sensor")
+            selector.EntitySelectorConfig(
+                filter=selector.EntityFilterSelectorConfig(
+                    domain="sensor", unit_of_measurement=price_units(currency)
+                ),
+                # The price sensor of Better Energy Meter itself is no input.
+                exclude_entities=own_entities,
+            )
         ),
-        vol.Optional(CONF_FACTOR, default=defaults.get(CONF_FACTOR, 1.0)): selector.NumberSelector(
+        # Empty = factor from the unit of the price sensor.
+        vol.Optional(CONF_FACTOR): selector.NumberSelector(
             selector.NumberSelectorConfig(step="any", mode=selector.NumberSelectorMode.BOX)
         ),
     }
 
 
-def _price_item(user_input: dict[str, Any], since: str | None) -> dict[str, Any] | None:
-    """Build a price period, or None if not exactly one of price/entity is set."""
+async def _async_price_item(
+    hass: HomeAssistant, user_input: dict[str, Any], since: str | None
+) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    """Build a checked price period, or return the errors."""
     has_price = user_input.get(CONF_PRICE) is not None
-    has_entity = bool(user_input.get(CONF_PRICE_ENTITY))
-    if has_price == has_entity:
-        return None
+    entity_id = user_input.get(CONF_PRICE_ENTITY)
+    if has_price == bool(entity_id):
+        return None, {"base": "price_choice"}
     if has_price:
-        return {CONF_SINCE: since, CONF_PRICE: float(user_input[CONF_PRICE])}
-    return {
-        CONF_SINCE: since,
-        CONF_ENTITY_ID: user_input[CONF_PRICE_ENTITY],
-        CONF_FACTOR: float(user_input.get(CONF_FACTOR, 1.0)),
-    }
+        return {CONF_SINCE: since, CONF_PRICE: float(user_input[CONF_PRICE])}, {}
+    given = user_input.get(CONF_FACTOR)
+    factor, error = await async_check_price_entity(
+        hass, entity_id, None if given is None else float(given)
+    )
+    if error is not None:
+        field = CONF_FACTOR if error == "factor_invalid" else CONF_PRICE_ENTITY
+        return None, {field: error}
+    return {CONF_SINCE: since, CONF_ENTITY_ID: entity_id, CONF_FACTOR: factor}, {}
 
 
 class BetterEnergyMeterConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -103,14 +130,15 @@ class BetterEnergyMeterConfigFlow(ConfigFlow, domain=DOMAIN):
             except vol.Invalid:
                 errors[CONF_SINCE] = "invalid_since"
                 since = None
-            if not user_input.get(CONF_STATISTIC_ID):
-                errors[CONF_STATISTIC_ID] = "statistic_required"
-            price = _price_item(user_input, None)
-            if price is None:
-                errors["base"] = "price_choice"
+            if not str(user_input.get(CONF_NAME, "")).strip():
+                errors[CONF_NAME] = "name_required"
+            if error := await async_check_statistic(self.hass, user_input.get(CONF_STATISTIC_ID)):
+                errors[CONF_STATISTIC_ID] = error
+            price, price_errors = await _async_price_item(self.hass, user_input, None)
+            errors.update(price_errors)
             if not errors:
                 return self.async_create_entry(
-                    title=user_input[CONF_NAME],
+                    title=user_input[CONF_NAME].strip(),
                     data={},
                     options={
                         CONF_SOURCES: [
@@ -130,13 +158,18 @@ class BetterEnergyMeterConfigFlow(ConfigFlow, domain=DOMAIN):
                 # checks the value itself ("statistic_required").
                 vol.Optional(CONF_STATISTIC_ID): selector.StatisticSelector(),
                 vol.Optional(CONF_SINCE): selector.DateTimeSelector(),
-                **_price_fields(),
+                **_price_fields(self.hass),
             }
         )
         if user_input is not None:
             # Show the user's input again after an error.
             schema = self.add_suggested_values_to_schema(schema, user_input)
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"currency": self.hass.config.currency},
+        )
 
     @staticmethod
     @callback
@@ -201,8 +234,10 @@ class BetterEnergyMeterOptionsFlow(OptionsFlow):
             except vol.Invalid:
                 errors[CONF_SINCE] = "invalid_since"
             else:
-                if not user_input.get(CONF_STATISTIC_ID):
-                    errors[CONF_STATISTIC_ID] = "statistic_required"
+                if error := await async_check_statistic(
+                    self.hass, user_input.get(CONF_STATISTIC_ID)
+                ):
+                    errors[CONF_STATISTIC_ID] = error
                 elif any(item.get(CONF_SINCE) == since for item in sources):
                     errors[CONF_SINCE] = "since_exists"
                 else:
@@ -266,21 +301,27 @@ class BetterEnergyMeterOptionsFlow(OptionsFlow):
             except vol.Invalid:
                 errors[CONF_SINCE] = "invalid_since"
             else:
-                item = _price_item(user_input, since)
-                if item is None:
-                    errors["base"] = "price_choice"
+                item, price_errors = await _async_price_item(self.hass, user_input, since)
+                if price_errors:
+                    errors.update(price_errors)
                 elif any(existing.get(CONF_SINCE) == since for existing in prices):
                     errors[CONF_SINCE] = "since_exists"
                 else:
                     prices.append(item)
                     return self._save(sources, prices)
+        currency = self.hass.config.currency
         schema = vol.Schema(
-            {vol.Required(CONF_SINCE): selector.DateTimeSelector(), **_price_fields()}
+            {vol.Required(CONF_SINCE): selector.DateTimeSelector(), **_price_fields(self.hass)}
         )
         if user_input is not None:
             # Show the user's input again after an error.
             schema = self.add_suggested_values_to_schema(schema, user_input)
-        return self.async_show_form(step_id="add_price", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="add_price",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"currency": currency},
+        )
 
     async def async_step_remove_price(
         self, user_input: dict[str, Any] | None = None

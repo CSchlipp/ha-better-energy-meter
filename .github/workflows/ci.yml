@@ -40,9 +40,12 @@ jobs:
           - name: HA 2026.12.1
             python: "3.14"
             install: -r requirements_test.txt
-          - name: HA 2026.2.3 (minimum)
-            python: "3.13"
-            install: pytest-homeassistant-custom-component==0.13.316 pytest-cov
+          # Minimum version. There is no pytest-homeassistant 2026.12.0, so the
+          # 2026.12.1 harness runs against Home Assistant 2026.12.0.
+          - name: HA 2026.12.0 (minimum)
+            python: "3.14"
+            install: -r requirements_test.txt
+            homeassistant: "2026.12.0"
           - name: HA latest
             python: "3.14"
             install: pytest-homeassistant pytest-cov
@@ -54,6 +57,9 @@ jobs:
           activate-environment: true
       - name: Install test dependencies
         run: uv pip install ${{ matrix.install }}
+      - name: Pin Home Assistant version
+        if: matrix.homeassistant
+        run: uv pip install --no-deps "homeassistant==${{ matrix.homeassistant }}"
       - name: Show versions
         run: python -c "import sys, homeassistant.const as c; print('Python', sys.version.split()[0], '| Home Assistant', c.__version__)"
       - name: Run tests

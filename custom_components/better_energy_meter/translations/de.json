@@ -13,17 +13,26 @@
           "factor": "Faktor für Preissensor"
         },
         "data_description": {
-          "statistic_id": "Statistik eines Zählersensors (state_class total oder total_increasing). Auch Statistiken gelöschter Sensoren sind wählbar.",
+          "statistic_id": "Statistik eines Zählersensors mit Energie-Einheit und Summe (state_class total_increasing oder total mit last_reset). Auch Statistiken gelöschter Sensoren sind wählbar.",
           "price": "Entweder Festpreis oder Preissensor angeben.",
-          "factor": "Multiplikator für den Preissensor, z. B. 0.01, wenn der Sensor ct/kWh liefert.",
-          "since": "Leer = ab der ersten Statistik."
+          "factor": "Leer = aus der Einheit des Preissensors (z. B. 0,01 bei ct/kWh). Nur bei anderen Einheiten angeben.",
+          "since": "Leer = ab der ersten Statistik.",
+          "price_entity": "Die Liste zeigt nur Sensoren mit einem Preis pro Energie in {currency} (z. B. {currency}/kWh, ct/kWh). Der Sensor braucht eine Statistik (state_class: measurement)."
         }
       }
     },
     "error": {
       "price_choice": "Genau eins angeben: Festpreis oder Preissensor.",
       "invalid_since": "Ungültiges Datum.",
-      "statistic_required": "Bitte eine Zähler-Statistik auswählen."
+      "statistic_required": "Bitte eine Zähler-Statistik auswählen.",
+      "name_required": "Bitte einen Namen angeben.",
+      "statistic_own": "Das ist eine Statistik von Better Energy Meter selbst. Bitte die Statistik eines Zählersensors wählen.",
+      "statistic_unknown": "Diese Statistik gibt es nicht (mehr).",
+      "statistic_no_sum": "Diese Statistik hat keine Summe. Ein Zählersensor braucht state_class total_increasing oder total mit last_reset.",
+      "statistic_not_energy": "Diese Statistik ist keine Energie (z. B. Wh, kWh, MWh).",
+      "price_unit": "Die Einheit dieses Preissensors ist kein Preis pro Energie in {currency} (z. B. {currency}/kWh oder ct/kWh). Gib einen Faktor an, der den Wert in {currency}/kWh umrechnet.",
+      "price_no_statistics": "Dieser Preissensor hat keine Statistik (state_class: measurement). Ohne sie stimmen die Kosten vergangener Stunden nicht.",
+      "factor_invalid": "Der Faktor muss größer als 0 sein."
     }
   },
   "options": {
@@ -44,6 +53,9 @@
         "data": {
           "since": "Gültig ab",
           "statistic_id": "Zähler-Statistik"
+        },
+        "data_description": {
+          "statistic_id": "Statistik eines Zählersensors mit Energie-Einheit und Summe (state_class total_increasing oder total mit last_reset). Auch Statistiken gelöschter Sensoren sind wählbar."
         }
       },
       "remove_source": {
@@ -62,8 +74,9 @@
           "factor": "Faktor für Preissensor"
         },
         "data_description": {
-          "price_entity": "Für vergangene Stunden wird der Stundenmittelwert aus der Statistik des Sensors genutzt. Der Sensor braucht daher eine state_class.",
-          "factor": "Multiplikator für den Preissensor, z. B. 0.01, wenn der Sensor ct/kWh liefert."
+          "price_entity": "Die Liste zeigt nur Sensoren mit einem Preis pro Energie in {currency} (z. B. {currency}/kWh, ct/kWh). Der Sensor braucht eine Statistik (state_class: measurement).",
+          "factor": "Leer = aus der Einheit des Preissensors (z. B. 0,01 bei ct/kWh). Nur bei anderen Einheiten angeben.",
+          "price": "Entweder Festpreis oder Preissensor angeben."
         }
       },
       "remove_price": {
@@ -88,7 +101,15 @@
       "since_exists": "Es gibt schon einen Eintrag mit diesem Startzeitpunkt.",
       "keep_one_source": "Mindestens eine Zählerquelle muss bleiben.",
       "keep_one_price": "Mindestens eine Preisperiode muss bleiben.",
-      "statistic_required": "Bitte eine Zähler-Statistik auswählen."
+      "statistic_required": "Bitte eine Zähler-Statistik auswählen.",
+      "name_required": "Bitte einen Namen angeben.",
+      "statistic_own": "Das ist eine Statistik von Better Energy Meter selbst. Bitte die Statistik eines Zählersensors wählen.",
+      "statistic_unknown": "Diese Statistik gibt es nicht (mehr).",
+      "statistic_no_sum": "Diese Statistik hat keine Summe. Ein Zählersensor braucht state_class total_increasing oder total mit last_reset.",
+      "statistic_not_energy": "Diese Statistik ist keine Energie (z. B. Wh, kWh, MWh).",
+      "price_unit": "Die Einheit dieses Preissensors ist kein Preis pro Energie in {currency} (z. B. {currency}/kWh oder ct/kWh). Gib einen Faktor an, der den Wert in {currency}/kWh umrechnet.",
+      "price_no_statistics": "Dieser Preissensor hat keine Statistik (state_class: measurement). Ohne sie stimmen die Kosten vergangener Stunden nicht.",
+      "factor_invalid": "Der Faktor muss größer als 0 sein."
     }
   },
   "entity": {

@@ -55,6 +55,17 @@ Manual installation: copy `custom_components/better_energy_meter` into your
 ## Setup
 
 1. Add the integration: name, first meter statistic, first price.
+   The integration checks your choice:
+   - **Meter statistic:** must have a total (`state_class: total_increasing`,
+     or `total` with `last_reset`) and an energy unit (Wh, kWh, MWh, …).
+     Statistics of Better Energy Meter itself are refused. Home Assistant
+     cannot filter this list, so the check happens when you save.
+   - **Price sensor:** the list shows only sensors with a price per energy
+     in your Home Assistant currency (for example `EUR/kWh`, `€/kWh`,
+     `ct/kWh`, `EUR/MWh`). The sensor needs statistics
+     (`state_class: measurement`). The factor to `<currency>/kWh` comes from
+     the unit (`ct/kWh` → 0.01, `EUR/MWh` → 0.001). Set the factor yourself
+     only for other units.
 2. *Configure* the entry to add or remove meter sources and price periods.
    A switch takes effect at the start of the selected hour. The new sensor
    should already report values at that time.
@@ -68,7 +79,7 @@ Manual installation: copy `custom_components/better_energy_meter` into your
 
 | Entity | Purpose |
 |---|---|
-| `sensor.<name>_energy_total` | Live total (last calculated total + growth of the active source). No `state_class`, for display and automations only. Attributes `active_source`, `hours_from_history`, `keep_history`. |
+| `sensor.<name>_energy_total` | Live total (last calculated total + growth of the active source). No `state_class`, for display and automations only. Attributes `active_source`, `hours_from_history`, `negative_hours`, `keep_history`. |
 | `sensor.<name>_cost_total` | Total cost as of the last calculation. Attribute `hours_without_price`. |
 | `sensor.<name>_price` | Price that applies right now. |
 | `button.<name>_recalculate` | Full rebuild. |
@@ -103,14 +114,16 @@ consumption came from kept values in the last full rebuild.
   or `total` with a `last_reset` that changes at each reset. Then meters with
   daily resets and new meters that start at 0 work, also mixed in one chain.
   With `total` without `last_reset`, Home Assistant counts a reset as negative
-  consumption. Price sensors need `state_class: measurement` for past
+  consumption. The integration then logs a warning and counts these hours in
+  the attribute `negative_hours`. Correct the statistic under *Developer tools
+  → Statistics* and press *Recalculate*. Price sensors need `state_class: measurement` for past
   hours.
 - Resolution is one hour. A switch in the middle of an hour belongs to the new
   source from the start of that hour.
 - With 15-minute dynamic prices, the hourly mean price is used, not a
   consumption-weighted price.
 - Deleting the integration entry deletes its own statistics (and only those).
-- Minimum Home Assistant version: 2026.2.
+- Minimum Home Assistant version: 2026.12.
 
 ## Development
 
@@ -134,7 +147,7 @@ Every push and pull request runs (`.github/workflows/ci.yml`):
 | Job | What |
 |---|---|
 | Lint | `ruff check`, `ruff format --check` |
-| Tests | pytest with coverage (minimum 85 %) on Home Assistant 2026.12.1 (`pytest-homeassistant`), 2026.2.3 (minimum, `pytest-homeassistant-custom-component`) and the latest release |
+| Tests | pytest with coverage (minimum 85 %) on Home Assistant 2026.12.1, 2026.12.0 (minimum) and the latest release (official `pytest-homeassistant`) |
 | Hassfest | Home Assistant integration validation |
 | HACS | HACS repository validation |
 
