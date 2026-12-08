@@ -7,7 +7,7 @@
         "data": {
           "name": "Name",
           "statistic_id": "Meter statistic",
-          "since": "Source valid from (empty = from first statistic)",
+          "since": "Valid from",
           "price": "Fixed price per kWh",
           "price_entity": "Price sensor",
           "factor": "Factor for price sensor"
@@ -15,13 +15,15 @@
         "data_description": {
           "statistic_id": "Statistic of a meter sensor (state_class total or total_increasing). Statistics of deleted sensors can be selected too.",
           "price": "Set either a fixed price or a price sensor.",
-          "factor": "Multiplier for the price sensor, e.g. 0.01 if the sensor reports ct/kWh."
+          "factor": "Multiplier for the price sensor, e.g. 0.01 if the sensor reports ct/kWh.",
+          "since": "Empty = from the first statistic."
         }
       }
     },
     "error": {
-      "price_choice": "Set either a fixed price or a price sensor, not both.",
-      "invalid_since": "Invalid date and time."
+      "price_choice": "Set exactly one: a fixed price or a price sensor.",
+      "invalid_since": "Invalid date and time.",
+      "statistic_required": "Select a meter statistic."
     }
   },
   "options": {
@@ -81,11 +83,12 @@
       }
     },
     "error": {
-      "price_choice": "Set either a fixed price or a price sensor, not both.",
+      "price_choice": "Set exactly one: a fixed price or a price sensor.",
       "invalid_since": "Invalid date and time.",
       "since_exists": "An entry with this start time already exists.",
       "keep_one_source": "At least one meter source must remain.",
-      "keep_one_price": "At least one price period must remain."
+      "keep_one_price": "At least one price period must remain.",
+      "statistic_required": "Select a meter statistic."
     }
   },
   "entity": {

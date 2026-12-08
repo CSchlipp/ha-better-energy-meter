@@ -129,3 +129,72 @@ async def test_remove_price(hass: HomeAssistant, entry: MockConfigEntry) -> None
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.options["prices"] == [{"since": None, "price": 0.3}]
+
+
+# Selector types for which the Home Assistant frontend can compute a start
+# value (frontend 20261125.5, computeInitialHaFormData). A required field with
+# any other selector and no default makes the frontend show an empty form.
+FRONTEND_PREFILL = {
+    "action", "addon", "area", "attribute", "boolean", "choose", "color_rgb",
+    "color_temp", "condition", "constant", "country", "date", "datetime", "device",
+    "device_class", "duration", "entity", "file", "icon", "label", "language",
+    "media", "number", "numeric_threshold", "object", "select", "serial_port",
+    "state", "state_class", "target", "template", "text", "theme", "time", "trigger",
+}  # fmt: skip
+
+
+def _unsafe_required_fields(schema) -> list[str]:
+    from homeassistant.helpers.selector import Selector
+    import voluptuous as vol
+
+    unsafe = []
+    for key, value in schema.schema.items():
+        has_default = getattr(key, "default", vol.UNDEFINED) is not vol.UNDEFINED
+        if (
+            isinstance(key, vol.Required)
+            and not has_default
+            and isinstance(value, Selector)
+            and value.selector_type not in FRONTEND_PREFILL
+        ):
+            unsafe.append(f"{key}: {value.selector_type}")
+    return unsafe
+
+
+async def test_forms_render_in_frontend(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """No form has a required field that the frontend cannot prefill.
+
+    Regression test: a required statistic selector gave an empty setup dialog.
+    """
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert _unsafe_required_fields(result["data_schema"]) == []
+    for step in ("add_source", "remove_source", "add_price", "remove_price", "settings"):
+        result = await _open(hass, entry, step)
+        assert result["type"] is FlowResultType.FORM, step
+        assert _unsafe_required_fields(result["data_schema"]) == [], step
+        hass.config_entries.options.async_abort(result["flow_id"])
+
+
+async def test_statistic_is_checked_by_the_flow(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """The statistic field is optional in the schema, so the flow checks it."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Grid import", "price": 0.3, "factor": 1.0}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"statistic_id": "statistic_required"}
+    # The form shows the input again, so the user does not lose it.
+    suggested = {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description and "suggested_value" in key.description
+    }
+    assert suggested == {"name": "Grid import", "price": 0.3, "factor": 1.0}
+
+    result = await _open(hass, entry, "add_source")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"since": "2026-12-09 00:00:00"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"statistic_id": "statistic_required"}

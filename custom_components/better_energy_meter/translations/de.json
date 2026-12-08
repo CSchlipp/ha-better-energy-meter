@@ -7,7 +7,7 @@
         "data": {
           "name": "Name",
           "statistic_id": "Zähler-Statistik",
-          "since": "Quelle gültig ab (leer = ab erster Statistik)",
+          "since": "Gültig ab",
           "price": "Festpreis pro kWh",
           "price_entity": "Preissensor",
           "factor": "Faktor für Preissensor"
@@ -15,13 +15,15 @@
         "data_description": {
           "statistic_id": "Statistik eines Zählersensors (state_class total oder total_increasing). Auch Statistiken gelöschter Sensoren sind wählbar.",
           "price": "Entweder Festpreis oder Preissensor angeben.",
-          "factor": "Multiplikator für den Preissensor, z. B. 0.01, wenn der Sensor ct/kWh liefert."
+          "factor": "Multiplikator für den Preissensor, z. B. 0.01, wenn der Sensor ct/kWh liefert.",
+          "since": "Leer = ab der ersten Statistik."
         }
       }
     },
     "error": {
-      "price_choice": "Entweder Festpreis oder Preissensor angeben, nicht beides.",
-      "invalid_since": "Ungültiges Datum."
+      "price_choice": "Genau eins angeben: Festpreis oder Preissensor.",
+      "invalid_since": "Ungültiges Datum.",
+      "statistic_required": "Bitte eine Zähler-Statistik auswählen."
     }
   },
   "options": {
@@ -81,11 +83,12 @@
       }
     },
     "error": {
-      "price_choice": "Entweder Festpreis oder Preissensor angeben, nicht beides.",
+      "price_choice": "Genau eins angeben: Festpreis oder Preissensor.",
       "invalid_since": "Ungültiges Datum.",
       "since_exists": "Es gibt schon einen Eintrag mit diesem Startzeitpunkt.",
       "keep_one_source": "Mindestens eine Zählerquelle muss bleiben.",
-      "keep_one_price": "Mindestens eine Preisperiode muss bleiben."
+      "keep_one_price": "Mindestens eine Preisperiode muss bleiben.",
+      "statistic_required": "Bitte eine Zähler-Statistik auswählen."
     }
   },
   "entity": {

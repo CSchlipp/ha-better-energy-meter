@@ -103,6 +103,8 @@ class BetterEnergyMeterConfigFlow(ConfigFlow, domain=DOMAIN):
             except vol.Invalid:
                 errors[CONF_SINCE] = "invalid_since"
                 since = None
+            if not user_input.get(CONF_STATISTIC_ID):
+                errors[CONF_STATISTIC_ID] = "statistic_required"
             price = _price_item(user_input, None)
             if price is None:
                 errors["base"] = "price_choice"
@@ -123,11 +125,17 @@ class BetterEnergyMeterConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_NAME, default="Grid import"): str,
-                vol.Required(CONF_STATISTIC_ID): selector.StatisticSelector(),
+                # Optional on purpose: the frontend cannot prefill a required
+                # statistic selector and then shows an empty form. The flow
+                # checks the value itself ("statistic_required").
+                vol.Optional(CONF_STATISTIC_ID): selector.StatisticSelector(),
                 vol.Optional(CONF_SINCE): selector.DateTimeSelector(),
                 **_price_fields(),
             }
         )
+        if user_input is not None:
+            # Show the user's input again after an error.
+            schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     @staticmethod
@@ -193,7 +201,9 @@ class BetterEnergyMeterOptionsFlow(OptionsFlow):
             except vol.Invalid:
                 errors[CONF_SINCE] = "invalid_since"
             else:
-                if any(item.get(CONF_SINCE) == since for item in sources):
+                if not user_input.get(CONF_STATISTIC_ID):
+                    errors[CONF_STATISTIC_ID] = "statistic_required"
+                elif any(item.get(CONF_SINCE) == since for item in sources):
                     errors[CONF_SINCE] = "since_exists"
                 else:
                     sources.append(
@@ -206,9 +216,13 @@ class BetterEnergyMeterOptionsFlow(OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Required(CONF_SINCE): selector.DateTimeSelector(),
-                vol.Required(CONF_STATISTIC_ID): selector.StatisticSelector(),
+                # Optional on purpose, see async_step_user.
+                vol.Optional(CONF_STATISTIC_ID): selector.StatisticSelector(),
             }
         )
+        if user_input is not None:
+            # Show the user's input again after an error.
+            schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(step_id="add_source", data_schema=schema, errors=errors)
 
     async def async_step_remove_source(
@@ -263,6 +277,9 @@ class BetterEnergyMeterOptionsFlow(OptionsFlow):
         schema = vol.Schema(
             {vol.Required(CONF_SINCE): selector.DateTimeSelector(), **_price_fields()}
         )
+        if user_input is not None:
+            # Show the user's input again after an error.
+            schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(step_id="add_price", data_schema=schema, errors=errors)
 
     async def async_step_remove_price(

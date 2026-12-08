@@ -73,6 +73,9 @@ Manual installation: copy `custom_components/better_energy_meter` into your
 | `sensor.<name>_price` | Price that applies right now. |
 | `button.<name>_recalculate` | Full rebuild. |
 
+Entity IDs follow the language of Home Assistant when the entry is created
+(German: for example `sensor.<name>_energie_gesamt`).
+
 Action `better_energy_meter.recalculate` (optional `config_entry_id`) does the same.
 Its optional field `keep_history` overrides the setting below for one rebuild.
 
