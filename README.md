@@ -140,6 +140,15 @@ integration shows up in the *latest* test job.
 
 ### Release
 
-Create a GitHub release with a tag like `v0.2.0`. The release workflow writes
-the version into `manifest.json`, builds `better_energy_meter.zip` and attaches
-it to the release. HACS installs this zip.
+Push an annotated tag. The tag message becomes the release notes:
+
+```shell
+git tag -a v0.2.0 -F release_notes.md
+git push origin v0.2.0
+```
+
+The release workflow writes the version into `manifest.json`, builds
+`better_energy_meter.zip`, creates the GitHub release and attaches the zip.
+HACS installs this zip. A tag with `-` (for example `v0.2.0-beta.1`) gives a
+prerelease; HACS shows it only with *Show beta versions*. A release created in
+the GitHub UI also gets the zip attached.
