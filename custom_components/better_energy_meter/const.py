@@ -14,12 +14,15 @@ CONF_STATISTIC_ID: Final = "statistic_id"
 CONF_PRICE: Final = "price"
 CONF_ENTITY_ID: Final = "entity_id"
 CONF_FACTOR: Final = "factor"
+CONF_KEEP_HISTORY: Final = "keep_history"
+DEFAULT_KEEP_HISTORY: Final = True
 
 SERVICE_RECALCULATE: Final = "recalculate"
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
+ATTR_KEEP_HISTORY: Final = "keep_history"
 
 # Bump when the calculation changes, so existing chains get a full rebuild.
-ALGORITHM_VERSION: Final = 1
+ALGORITHM_VERSION: Final = 2
 
 # Hours that are recalculated on every incremental update. Covers hourly
 # statistics that Home Assistant compiles a little after the full hour.

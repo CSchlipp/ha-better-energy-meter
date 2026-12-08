@@ -32,7 +32,8 @@
           "add_source": "Add meter source",
           "remove_source": "Remove meter sources",
           "add_price": "Add price period",
-          "remove_price": "Remove price periods"
+          "remove_price": "Remove price periods",
+          "settings": "Settings"
         }
       },
       "add_source": {
@@ -67,6 +68,15 @@
         "title": "Remove price periods",
         "data": {
           "items": "Price periods to remove"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "data": {
+          "keep_history": "Keep history when input statistics are missing"
+        },
+        "data_description": {
+          "keep_history": "On (default): if a source or price sensor has no statistic for an hour (for example because you deleted it), the value from the last calculation stays. Off: the next full rebuild uses only the statistics that exist. The setting applies at the next full rebuild (Recalculate, or a change of sources or prices)."
         }
       }
     },
@@ -104,6 +114,10 @@
         "config_entry_id": {
           "name": "Energy meter",
           "description": "Energy meter to rebuild. Empty = all energy meters."
+        },
+        "keep_history": {
+          "name": "Keep history",
+          "description": "Override the 'Keep history' setting for this rebuild only. Off = use only the statistics that exist now."
         }
       }
     }

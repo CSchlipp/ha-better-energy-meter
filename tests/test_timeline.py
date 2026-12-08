@@ -95,3 +95,34 @@ def test_config_hash_changes_with_timeline() -> None:
     assert base != config_hash(sources, [PricePeriod(None, price=0.31)], 1)
     assert base != config_hash([Source(T0, "a")], prices, 1)
     assert base != config_hash(sources, prices, 2)
+
+
+def test_calculate_uses_kept_energy_only_for_missing_hours() -> None:
+    """Kept values fill hours without source data; source data always wins."""
+    sources = [Source(None, "a")]
+    energy = {"a": HourValues(hourly={T0 + H: 5.0})}
+    kept = {T0: 1.0, T0 + H: 9.0, T0 + 2 * H: 0.0}
+    hours = hour_range(T0, T0 + 2 * H)
+    prices = dict.fromkeys(hours, 1.0)
+    result = calculate(hours, sources, energy, prices, 0.0, 0.0, False, kept_energy=kept)
+    assert [r.energy for r in result.rows] == [1.0, 5.0, 0.0]
+    assert result.hours_from_history == 1
+
+
+def test_calculate_kept_energy_not_used_before_first_source() -> None:
+    """Hours outside the timeline are never filled from kept values."""
+    sources = [Source(T0 + H, "a")]
+    kept = {T0: 3.0, T0 + H: 2.0}
+    hours = hour_range(T0, T0 + H)
+    result = calculate(hours, sources, {}, {}, 0.0, 0.0, False, kept_energy=kept)
+    assert [r.energy for r in result.rows] == [0.0, 2.0]
+
+
+def test_resolve_prices_kept_before_carry_forward() -> None:
+    """A kept price fills a gap before carry-forward; fixed prices ignore it."""
+    prices = [PricePeriod(None, price=0.3), PricePeriod(T0 + H, entity_id="sensor.p")]
+    data = {"sensor.p": PriceValues(hourly={T0 + H: 0.5})}
+    kept = {T0: 0.9, T0 + 2 * H: 0.7}
+    hours = hour_range(T0, T0 + 3 * H)
+    result = resolve_prices(hours, prices, data, kept)
+    assert [result[h] for h in hours] == [0.3, 0.5, 0.7, 0.7]

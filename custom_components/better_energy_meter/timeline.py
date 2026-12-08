@@ -171,20 +171,24 @@ class Result:
 
     rows: list[Row]
     hours_without_price: int
+    hours_from_history: int = 0
 
 
 def resolve_prices(
     hours: Sequence[datetime],
     prices: Sequence[PricePeriod],
     price_data: Mapping[str, PriceValues],
+    kept: Mapping[datetime, float] | None = None,
 ) -> dict[datetime, float | None]:
     """Return the price for each hour.
 
     Fixed periods use their value. Entity periods use the hourly mean, then the
-    mean of the 5-minute means, then the last known value of the same period
+    mean of the 5-minute means, then the price kept from the last calculation
+    (only if "kept" is given), then the last known value of the same period
     (carried forward), then the first later value of the same period (carried
     back), then the entity's current value.
     """
+    kept = kept or {}
     result: dict[datetime, float | None] = {}
     by_period: dict[int, list[datetime]] = {}
     for hour in hours:
@@ -212,6 +216,8 @@ def resolve_prices(
         for hour in period_hours:
             value = data.hourly.get(hour, data.five_minute.get(hour))
             if value is None:
+                value = kept.get(hour)
+            if value is None:
                 value = last_known
             else:
                 last_known = value
@@ -235,23 +241,33 @@ def calculate(
     base_energy: float,
     base_cost: float,
     skip_leading_empty: bool,
+    kept_energy: Mapping[datetime, float] | None = None,
 ) -> Result:
     """Calculate cumulative energy and cost rows for the given hours.
 
     Each hour takes its energy from the source that is active at the start of
-    that hour. Hours before the first data of the chain are skipped when
-    skip_leading_empty is set (full rebuild with an open-ended first source).
+    that hour. If that source has no statistic for the hour (for example
+    because its statistics were deleted), the energy kept from the last
+    calculation is used, if "kept_energy" is given. Hours before the first data
+    of the chain are skipped when skip_leading_empty is set (full rebuild with
+    an open-ended first source).
     """
+    kept_energy = kept_energy or {}
     rows: list[Row] = []
     energy_sum = base_energy
     cost_sum = base_cost
     without_price = 0
+    from_history = 0
     started = not skip_leading_empty
     for hour in hours:
         index = active_index(sources, hour)
         energy: float | None = None
         if index is not None:
             energy = energy_data.get(sources[index].statistic_id, HourValues()).energy(hour)
+            if energy is None and hour in kept_energy:
+                energy = kept_energy[hour]
+                if energy:
+                    from_history += 1
         if not started:
             if energy is None:
                 continue
@@ -273,4 +289,4 @@ def calculate(
                 cost_sum=cost_sum,
             )
         )
-    return Result(rows=rows, hours_without_price=without_price)
+    return Result(rows=rows, hours_without_price=without_price, hours_from_history=from_history)

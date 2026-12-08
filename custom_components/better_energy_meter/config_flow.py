@@ -18,11 +18,13 @@ import voluptuous as vol
 from .const import (
     CONF_ENTITY_ID,
     CONF_FACTOR,
+    CONF_KEEP_HISTORY,
     CONF_PRICE,
     CONF_PRICES,
     CONF_SINCE,
     CONF_SOURCES,
     CONF_STATISTIC_ID,
+    DEFAULT_KEEP_HISTORY,
     DOMAIN,
 )
 from .timeline import floor_hour
@@ -146,15 +148,38 @@ class BetterEnergyMeterOptionsFlow(OptionsFlow):
         self, sources: list[dict[str, Any]], prices: list[dict[str, Any]]
     ) -> ConfigFlowResult:
         return self.async_create_entry(
-            data={CONF_SOURCES: _sort(sources), CONF_PRICES: _sort(prices)}
+            data={
+                **self.config_entry.options,
+                CONF_SOURCES: _sort(sources),
+                CONF_PRICES: _sort(prices),
+            }
         )
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the menu."""
         return self.async_show_menu(
             step_id="init",
-            menu_options=["add_source", "remove_source", "add_price", "remove_price"],
+            menu_options=["add_source", "remove_source", "add_price", "remove_price", "settings"],
         )
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change general settings."""
+        options = self.config_entry.options
+        if user_input is not None:
+            return self.async_create_entry(
+                data={**options, CONF_KEEP_HISTORY: bool(user_input[CONF_KEEP_HISTORY])}
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_KEEP_HISTORY,
+                    default=options.get(CONF_KEEP_HISTORY, DEFAULT_KEEP_HISTORY),
+                ): selector.BooleanSelector()
+            }
+        )
+        return self.async_show_form(step_id="settings", data_schema=schema)
 
     async def async_step_add_source(
         self, user_input: dict[str, Any] | None = None

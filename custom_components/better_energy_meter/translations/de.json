@@ -32,7 +32,8 @@
           "add_source": "Zählerquelle hinzufügen",
           "remove_source": "Zählerquellen entfernen",
           "add_price": "Preisperiode hinzufügen",
-          "remove_price": "Preisperioden entfernen"
+          "remove_price": "Preisperioden entfernen",
+          "settings": "Einstellungen"
         }
       },
       "add_source": {
@@ -67,6 +68,15 @@
         "title": "Preisperioden entfernen",
         "data": {
           "items": "Zu entfernende Preisperioden"
+        }
+      },
+      "settings": {
+        "title": "Einstellungen",
+        "data": {
+          "keep_history": "Historie behalten, wenn Eingabestatistiken fehlen"
+        },
+        "data_description": {
+          "keep_history": "An (Standard): Hat eine Quelle oder ein Preissensor für eine Stunde keine Statistik (z. B. weil du sie gelöscht hast), bleibt der Wert der letzten Berechnung. Aus: Die nächste komplette Neuberechnung nutzt nur vorhandene Statistiken. Die Einstellung wirkt bei der nächsten kompletten Neuberechnung (Neu berechnen oder Änderung von Quellen oder Preisen)."
         }
       }
     },
@@ -104,6 +114,10 @@
         "config_entry_id": {
           "name": "Energiezähler",
           "description": "Neu zu berechnender Energiezähler. Leer = alle Energiezähler."
+        },
+        "keep_history": {
+          "name": "Historie behalten",
+          "description": "Überschreibt die Einstellung 'Historie behalten' nur für diese Neuberechnung. Aus = nur aktuell vorhandene Statistiken nutzen."
         }
       }
     }

@@ -409,3 +409,146 @@ async def test_recalculate_action(
     assert energy[-1]["sum"] == pytest.approx(EXPECTED_ENERGY)
     assert cost[-1]["sum"] == pytest.approx(EXPECTED_COST)
     assert _snapshot(hass) == before
+
+
+async def _delete_input(hass: HomeAssistant, statistic_id: str) -> None:
+    """Delete an input statistic, as the user does under Developer tools."""
+    get_instance(hass).async_clear_statistics([statistic_id])
+    await async_wait_recording_done(hass)
+
+
+def _same_series(rows: list, expected: list) -> None:
+    assert [r["start"] for r in rows] == [r["start"] for r in expected]
+    assert [r["sum"] for r in rows] == pytest.approx([r["sum"] for r in expected])
+
+
+async def test_deleted_source_keeps_history_by_default(
+    recorder_mock: Recorder, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Deleting the statistics of an old meter keeps its hours in the series.
+
+    The rebuild is triggered by a timeline change (new price period in the
+    future), which is the usual way a full rebuild happens.
+    """
+    freezer.move_to(NOW)
+    hass.config.currency = "EUR"
+    await hass.config.async_set_time_zone("UTC")
+    await _seed_sources(hass)
+    entry = await _setup(hass, _options())
+    energy_before, cost_before = await _own(hass, entry)
+
+    await _delete_input(hass, "sensor.meter_old")
+    inputs = _snapshot(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "add_price"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"since": "2027-01-01 00:00:00", "price": 0.27, "factor": 1.0}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+
+    energy, cost = await _own(hass, entry)
+    _same_series(energy, energy_before)
+    _same_series(cost, cost_before)
+    assert entry.runtime_data.hours_from_history == 72
+    assert hass.states.get("sensor.grid_import_energy_total").attributes["hours_from_history"] == 72
+    assert _snapshot(hass) == inputs
+
+
+async def test_rebuild_without_history_drops_deleted_hours(
+    recorder_mock: Recorder, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """With keep_history off, a rebuild uses only the statistics that exist."""
+    freezer.move_to(NOW)
+    hass.config.currency = "EUR"
+    await _seed_sources(hass)
+    entry = await _setup(hass, _options())
+    await _delete_input(hass, "sensor.meter_old")
+    inputs = _snapshot(hass)
+
+    # Default (setting on): the action keeps the history.
+    await hass.services.async_call(
+        DOMAIN, "recalculate", {"config_entry_id": entry.entry_id}, blocking=True
+    )
+    await async_wait_recording_done(hass)
+    energy, _ = await _own(hass, entry)
+    assert energy[-1]["sum"] == pytest.approx(EXPECTED_ENERGY)
+
+    # One-time override: only existing statistics.
+    await hass.services.async_call(
+        DOMAIN,
+        "recalculate",
+        {"config_entry_id": entry.entry_id, "keep_history": False},
+        blocking=True,
+    )
+    await async_wait_recording_done(hass)
+    energy, cost = await _own(hass, entry)
+    assert datetime.fromtimestamp(energy[0]["start"], UTC) == datetime(2026, 12, 4, tzinfo=UTC)
+    assert energy[-1]["sum"] == pytest.approx(EXPECTED_ENERGY - 72)
+    assert cost[-1]["sum"] == pytest.approx(EXPECTED_COST - 72 * 0.30)
+    assert entry.runtime_data.hours_from_history == 0
+    assert _snapshot(hass) == inputs
+
+
+async def test_deleted_price_statistics_keep_cost(
+    recorder_mock: Recorder, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Deleting the statistics of a price sensor keeps the calculated cost."""
+    freezer.move_to(NOW)
+    hass.config.currency = "EUR"
+    await _seed_sources(hass)
+    entry = await _setup(hass, _options())
+    _, cost_before = await _own(hass, entry)
+    await _delete_input(hass, "sensor.price")
+
+    await entry.runtime_data.async_update(full=True)
+    await async_wait_recording_done(hass)
+    _, cost = await _own(hass, entry)
+    _same_series(cost, cost_before)
+    assert entry.runtime_data.hours_without_price == 0
+
+    # Without history the price sensor has no data and no state: no price.
+    await entry.runtime_data.async_update(full=True, keep_history=False)
+    await async_wait_recording_done(hass)
+    _, cost = await _own(hass, entry)
+    assert cost[-1]["sum"] == pytest.approx(EXPECTED_COST - 48 * 0.40 - 6 * 0.40)
+    assert entry.runtime_data.hours_without_price == 36
+
+
+async def test_keep_history_setting_off_applies_to_rebuild(
+    recorder_mock: Recorder, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Turning the setting off keeps the series until the next full rebuild."""
+    freezer.move_to(NOW)
+    hass.config.currency = "EUR"
+    await _seed_sources(hass)
+    entry = await _setup(hass, _options())
+    await _delete_input(hass, "sensor.meter_old")
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "settings"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"keep_history": False}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    await async_wait_recording_done(hass)
+    assert entry.options["keep_history"] is False
+    assert entry.options["sources"] == _options()["sources"]
+
+    # The reload after the settings change does not rebuild: nothing is lost yet.
+    energy, _ = await _own(hass, entry)
+    assert energy[-1]["sum"] == pytest.approx(EXPECTED_ENERGY)
+
+    await hass.services.async_call(
+        DOMAIN, "recalculate", {"config_entry_id": entry.entry_id}, blocking=True
+    )
+    await async_wait_recording_done(hass)
+    energy, _ = await _own(hass, entry)
+    assert energy[-1]["sum"] == pytest.approx(EXPECTED_ENERGY - 72)

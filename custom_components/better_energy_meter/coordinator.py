@@ -44,8 +44,10 @@ from homeassistant.util.unit_conversion import EnergyConverter
 
 from .const import (
     ALGORITHM_VERSION,
+    CONF_KEEP_HISTORY,
     CONF_PRICES,
     CONF_SOURCES,
+    DEFAULT_KEEP_HISTORY,
     DOMAIN,
     ENERGY_UNIT,
     LOOKBACK,
@@ -104,6 +106,7 @@ class BetterEnergyMeter:
         self.energy_statistic_id = f"{DOMAIN}:{key}_energy"
         self.cost_statistic_id = f"{DOMAIN}:{key}_cost"
         self.currency = hass.config.currency
+        self.keep_history: bool = entry.options.get(CONF_KEEP_HISTORY, DEFAULT_KEEP_HISTORY)
         self._store: Store[dict[str, Any]] = Store(
             hass, STORE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
@@ -116,6 +119,7 @@ class BetterEnergyMeter:
         self.written_cost: float | None = None
         self.last_calculated: datetime | None = None
         self.hours_without_price = 0
+        self.hours_from_history = 0
         self._last_price: float | None = None
         self._ref: _SourceRef | None = None
 
@@ -246,20 +250,24 @@ class BetterEnergyMeter:
 
     # ------------------------------------------------------------ calculation
 
-    async def async_update(self, full: bool = False) -> None:
-        """Recalculate (incrementally, or fully on request or config change)."""
+    async def async_update(self, full: bool = False, keep_history: bool | None = None) -> None:
+        """Recalculate (incrementally, or fully on request or config change).
+
+        keep_history overrides the entry setting for this run only.
+        """
         if not self.sources:
             return
+        keep = self.keep_history if keep_history is None else keep_history
         async with self._lock:
             try:
-                await self._async_update_locked(full)
+                await self._async_update_locked(full, keep)
             except Exception:
                 _LOGGER.exception("Better Energy Meter '%s': update failed", self.entry.title)
                 return
         self._update_live()
         self._notify()
 
-    async def _async_update_locked(self, full: bool) -> None:
+    async def _async_update_locked(self, full: bool, keep: bool) -> None:
         now = dt_util.utcnow()
         hour_now = floor_hour(now)
         first_since = self.sources[0].since
@@ -283,11 +291,14 @@ class BetterEnergyMeter:
             calc_start = window_start
 
         energy_data = await self._read_sources(calc_start, now, hour_now)
+        # Values of the last calculation, read before anything is cleared. They
+        # fill hours for which an input has no statistic (for example deleted).
+        kept_energy, kept_price = await self._read_kept(calc_start) if keep else ({}, {})
 
         if full and first_since is None:
             known = [
                 h for values in energy_data.values() for h in (*values.hourly, *values.five_minute)
-            ]
+            ] + [h for h in kept_energy if active_index(self.sources, h) is not None]
             if not known:
                 _LOGGER.info("Better Energy Meter '%s': no source statistics yet", self.entry.title)
                 return
@@ -295,7 +306,7 @@ class BetterEnergyMeter:
 
         hours = hour_range(calc_start, hour_now)
         price_data = await self._read_prices(calc_start, now, hour_now, full)
-        hour_prices = resolve_prices(hours, self.prices, price_data)
+        hour_prices = resolve_prices(hours, self.prices, price_data, kept_price)
         result = calculate(
             hours,
             self.sources,
@@ -304,6 +315,7 @@ class BetterEnergyMeter:
             base_energy,
             base_cost,
             skip_leading_empty=full and first_since is None,
+            kept_energy=kept_energy,
         )
 
         energy_meta, cost_meta = self.metadata()
@@ -337,6 +349,14 @@ class BetterEnergyMeter:
             self.written_energy = self.written_cost = None
         if full:
             self.hours_without_price = result.hours_without_price
+            self.hours_from_history = result.hours_from_history
+            if result.hours_from_history:
+                _LOGGER.info(
+                    "Better Energy Meter '%s': %s hour(s) kept from the last calculation, "
+                    "because their input statistics are missing",
+                    self.entry.title,
+                    result.hours_from_history,
+                )
         else:
             self.hours_without_price = max(self.hours_without_price, result.hours_without_price)
         if result.hours_without_price:
@@ -355,6 +375,31 @@ class BetterEnergyMeter:
             len(result.rows),
             calc_start,
         )
+
+    async def _read_kept(
+        self, start: datetime
+    ) -> tuple[dict[datetime, float], dict[datetime, float]]:
+        """Return energy and price per hour from the chain's own statistics."""
+        energy = {
+            self._start(row): float(row["change"])
+            for row in await self._read(
+                self.energy_statistic_id, start, None, "hour", {"change"}, None
+            )
+            if row.get("change") is not None
+        }
+        cost = {
+            self._start(row): float(row["change"])
+            for row in await self._read(
+                self.cost_statistic_id, start, None, "hour", {"change"}, None
+            )
+            if row.get("change") is not None
+        }
+        price = {
+            hour: cost[hour] / value
+            for hour, value in energy.items()
+            if hour in cost and abs(value) > 1e-9
+        }
+        return energy, price
 
     async def _incremental_window(self, hour_now: datetime) -> tuple[datetime, float, float] | None:
         """Return (window start, energy sum before, cost sum before) or None."""

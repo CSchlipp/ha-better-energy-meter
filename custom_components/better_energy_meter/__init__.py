@@ -10,7 +10,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
-from .const import ATTR_CONFIG_ENTRY_ID, DOMAIN, SERVICE_RECALCULATE
+from .const import ATTR_CONFIG_ENTRY_ID, ATTR_KEEP_HISTORY, DOMAIN, SERVICE_RECALCULATE
 from .coordinator import BetterEnergyMeter
 
 PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR]
@@ -19,7 +19,12 @@ type BetterEnergyMeterConfigEntry = ConfigEntry[BetterEnergyMeter]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-RECALCULATE_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
+RECALCULATE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_KEEP_HISTORY): cv.boolean,
+    }
+)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -34,8 +39,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ]
         if entry_id is not None and not entries:
             raise ServiceValidationError(f"No loaded Better Energy Meter with id {entry_id}")
+        keep_history = call.data.get(ATTR_KEEP_HISTORY)
         for entry in entries:
-            await entry.runtime_data.async_update(full=True)
+            await entry.runtime_data.async_update(full=True, keep_history=keep_history)
 
     hass.services.async_register(
         DOMAIN, SERVICE_RECALCULATE, recalculate, schema=RECALCULATE_SCHEMA

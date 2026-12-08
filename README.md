@@ -68,17 +68,39 @@ Manual installation: copy `custom_components/better_energy_meter` into your
 
 | Entity | Purpose |
 |---|---|
-| `sensor.<name>_energy_total` | Live total (last calculated total + growth of the active source). No `state_class`, for display and automations only. |
+| `sensor.<name>_energy_total` | Live total (last calculated total + growth of the active source). No `state_class`, for display and automations only. Attributes `active_source`, `hours_from_history`, `keep_history`. |
 | `sensor.<name>_cost_total` | Total cost as of the last calculation. Attribute `hours_without_price`. |
 | `sensor.<name>_price` | Price that applies right now. |
 | `button.<name>_recalculate` | Full rebuild. |
 
 Action `better_energy_meter.recalculate` (optional `config_entry_id`) does the same.
+Its optional field `keep_history` overrides the setting below for one rebuild.
+
+## Deleted input statistics (keep history)
+
+Setting *Keep history when input statistics are missing* (Configure →
+Settings), **on by default**:
+
+- **On:** if a source or price sensor has no statistic for an hour (for
+  example because you deleted the statistics of an old sensor), the value from
+  the last calculation stays: the energy of that hour, and the price of that
+  hour (cost ÷ energy). Statistics that exist always win.
+- **Off:** a full rebuild uses only the statistics that exist now. Hours of
+  deleted statistics are dropped.
+
+The setting applies at the next full rebuild (*Recalculate*, or a change of
+sources or prices). The kept values are the integration's own statistics, so
+deleting the integration entry also deletes them. The attribute
+`hours_from_history` of the energy sensor shows how many hours with
+consumption came from kept values in the last full rebuild.
 
 ## Requirements and limits
 
-- Source sensors need long-term statistics (`state_class: total` or
-  `total_increasing`). Price sensors need `state_class: measurement` for past
+- Source sensors need long-term statistics: `state_class: total_increasing`,
+  or `total` with a `last_reset` that changes at each reset. Then meters with
+  daily resets and new meters that start at 0 work, also mixed in one chain.
+  With `total` without `last_reset`, Home Assistant counts a reset as negative
+  consumption. Price sensors need `state_class: measurement` for past
   hours.
 - Resolution is one hour. A switch in the middle of an hour belongs to the new
   source from the start of that hour.

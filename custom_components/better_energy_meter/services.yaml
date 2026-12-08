@@ -5,3 +5,7 @@ recalculate:
       selector:
         config_entry:
           integration: better_energy_meter
+    keep_history:
+      required: false
+      selector:
+        boolean:
